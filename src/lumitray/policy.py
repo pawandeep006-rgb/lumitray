@@ -5,7 +5,15 @@ import math
 from lumitray.config import AppConfig
 
 
-_GENERIC_POINTS = ((0.0, 20.0), (0.15, 30.0), (0.4, 50.0), (0.7, 75.0), (1.0, 95.0))
+_GENERIC_POINTS = (
+    (0.0, 20.0),
+    (0.08, 25.0),
+    (0.2, 40.0),
+    (0.4, 55.0),
+    (0.6, 70.0),
+    (0.8, 85.0),
+    (1.0, 95.0),
+)
 
 
 def _interpolate(points: list[tuple[float, float]] | tuple, x: float) -> float:
@@ -51,7 +59,13 @@ class BrightnessPolicy:
             )
         else:
             target = _interpolate(_GENERIC_POINTS, luminance)
-        return round(max(0.0, min(100.0, target + self.config.bias_percent)))
+        target = target + self.config.bias_percent
+        return round(
+            max(
+                self.config.min_brightness_percent,
+                min(self.config.max_brightness_percent, target),
+            )
+        )
 
     def choose_brightness(self, luminance: float, current: int) -> int | None:
         self._validate_luminance(luminance)
