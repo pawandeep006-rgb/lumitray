@@ -14,6 +14,15 @@ def _positive_int(value: Any, default: int) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else default
 
 
+def validate_brightness_limits(minimum: int, maximum: int) -> None:
+    if (
+        type(minimum) is not int
+        or type(maximum) is not int
+        or not 5 <= minimum < maximum <= 100
+    ):
+        raise ValueError("Brightness limits must satisfy 5 <= minimum < maximum <= 100")
+
+
 @dataclass
 class AppConfig:
     ac_interval_seconds: int = 30
@@ -26,7 +35,14 @@ class AppConfig:
     max_step_percent: int = 8
     manual_pause_seconds: int = 900
     autostart: bool = False
+    min_brightness_percent: int = 20
+    max_brightness_percent: int = 95
     calibration_points: list[tuple[float, int]] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        validate_brightness_limits(
+            self.min_brightness_percent, self.max_brightness_percent
+        )
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> AppConfig:
@@ -37,6 +53,13 @@ class AppConfig:
         max_step = raw.get("max_step_percent", defaults.max_step_percent)
         camera_index = raw.get("camera_index", defaults.camera_index)
         pause = raw.get("manual_pause_seconds", defaults.manual_pause_seconds)
+        minimum = raw.get("min_brightness_percent", defaults.min_brightness_percent)
+        maximum = raw.get("max_brightness_percent", defaults.max_brightness_percent)
+        try:
+            validate_brightness_limits(minimum, maximum)
+        except ValueError:
+            minimum = defaults.min_brightness_percent
+            maximum = defaults.max_brightness_percent
 
         points: list[tuple[float, int]] = []
         raw_points = raw.get("calibration_points", [])
@@ -68,6 +91,8 @@ class AppConfig:
             max_step_percent=round(_clamp(float(max_step), 1.0, 100.0)),
             manual_pause_seconds=max(0, pause) if isinstance(pause, int) else 900,
             autostart=raw.get("autostart", False) is True,
+            min_brightness_percent=minimum,
+            max_brightness_percent=maximum,
             calibration_points=sorted(set(points)),
         )
 

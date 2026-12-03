@@ -1,3 +1,7 @@
+import json
+
+import pytest
+
 from lumitray.config import AppConfig, ConfigStore
 
 
@@ -52,3 +56,44 @@ def test_calibration_points_are_sorted_and_replaced(tmp_path):
     config.add_calibration_point(0.8, 85)
 
     assert config.calibration_points == [(0.2, 30), (0.8, 85)]
+
+
+def test_brightness_limit_defaults_and_round_trip(tmp_path):
+    store = ConfigStore(tmp_path / "config.json")
+    config = store.load()
+
+    assert config.min_brightness_percent == 20
+    assert config.max_brightness_percent == 95
+
+    config.min_brightness_percent = 25
+    config.max_brightness_percent = 90
+    store.save(config)
+    loaded = store.load()
+
+    assert loaded.min_brightness_percent == 25
+    assert loaded.max_brightness_percent == 90
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        {"min_brightness_percent": 80, "max_brightness_percent": 20},
+        {"min_brightness_percent": 20, "max_brightness_percent": 20},
+        {"min_brightness_percent": 4, "max_brightness_percent": 90},
+        {"min_brightness_percent": True, "max_brightness_percent": 90},
+        {"min_brightness_percent": 20, "max_brightness_percent": 101},
+    ],
+)
+def test_invalid_brightness_limits_reset_both_to_defaults(tmp_path, raw):
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+
+    config = ConfigStore(path).load()
+
+    assert config.min_brightness_percent == 20
+    assert config.max_brightness_percent == 95
+
+
+def test_direct_invalid_brightness_limits_are_rejected():
+    with pytest.raises(ValueError, match="5 <= minimum < maximum <= 100"):
+        AppConfig(min_brightness_percent=90, max_brightness_percent=20)
