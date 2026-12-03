@@ -168,6 +168,13 @@ class LumiTrayService:
         self._save()
         return brightness
 
+    def reload_config(self) -> AppConfig:
+        if self.config_store is not None:
+            self.config = self.config_store.load()
+        self.policy = BrightnessPolicy(self.config)
+        self.last_applied = None
+        return self.config
+
     def _save(self) -> None:
         if self.config_store is not None:
             self.config_store.save(self.config)

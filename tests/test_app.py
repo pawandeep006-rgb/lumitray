@@ -117,3 +117,28 @@ def test_resume_clears_manual_override_history():
 
     assert service.pause_until == 0
     assert service.last_applied is None
+
+
+def test_reload_config_replaces_policy_without_camera_or_unpause(tmp_path):
+    from lumitray.config import ConfigStore
+
+    store = ConfigStore(tmp_path / "config.json")
+    store.save(AppConfig())
+    service = LumiTrayService(
+        config=store.load(),
+        sampler=FakeSampler(),
+        power_monitor=FakePower(),
+        brightness=FakeBrightness(),
+        config_store=store,
+        clock=lambda: 1000.0,
+    )
+    service.pause_until = 1900.0
+    store.save(AppConfig(min_brightness_percent=35, max_brightness_percent=80))
+
+    loaded = service.reload_config()
+
+    assert loaded.min_brightness_percent == 35
+    assert service.config.max_brightness_percent == 80
+    assert service.policy.config is loaded
+    assert service.pause_until == 1900.0
+    assert service.sampler.calls == 0
