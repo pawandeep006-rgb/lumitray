@@ -1,6 +1,6 @@
 # LumiTray
 
-LumiTray is a background Windows/Linux application that approximates ambient light with one low-resolution webcam frame and adjusts the built-in laptop display. It samples every **30 seconds on AC power** and every **5 minutes on battery**.
+LumiTray is a background Windows/Linux application that approximates ambient light with one low-resolution webcam frame and adjusts the built-in laptop display. It samples every **30 seconds on AC power** and every **5 minutes on battery or unknown power**.
 
 ## Privacy and accuracy
 
@@ -10,35 +10,56 @@ LumiTray is a background Windows/Linux application that approximates ambient lig
 - A webcam is not a true ambient-light sensor. Use quick calibration and brightness bias to adapt the approximation to your laptop and room.
 - Manual brightness changes pause automatic adjustment for 15 minutes.
 
-## Install on Windows
+## Install with pipx
 
-From this directory:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\install_windows.ps1
-```
-
-The installer creates an isolated `.venv`, installs LumiTray, and adds a Start Menu shortcut. To also start LumiTray at login:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\install_windows.ps1 -EnableAutostart
-```
-
-No administrator privileges are required. Windows uses native WinRT `MediaCapture` through `winsdk` for broad webcam compatibility, captures a 320 × 240 JPEG directly into memory, and closes the capture session after every sample. OpenCV remains the camera backend on Linux.
-
-## Install on Linux
+Requires Python 3.11 or newer:
 
 ```bash
-bash install_linux.sh
+pipx install lumitray
+lumitray install --autostart
 ```
 
-For login autostart:
+`lumitray install` creates a per-user Start Menu shortcut on Windows or application entry on Linux. `--autostart` also starts LumiTray at login. No administrator privileges are required.
+
+To remove launchers while preserving settings:
 
 ```bash
-bash install_linux.sh --enable-autostart
+lumitray uninstall
+pipx uninstall lumitray
 ```
 
-Linux requires a V4L2-compatible webcam, a supported tray/AppIndicator environment, and `brightnessctl` with user-writable backlight permissions. The installer does not change system permissions.
+## Standalone Windows and Linux packages
+
+Download `lumitray-windows.zip` or `lumitray-linux.tar.gz` from the GitHub release and extract both executables. No system Python is required.
+
+On Windows:
+
+```powershell
+.\lumitray.exe install --autostart
+.\lumitray-tray.exe
+```
+
+On Linux:
+
+```bash
+./lumitray install --autostart
+./lumitray-tray
+```
+
+Linux requires a V4L2-compatible webcam, a supported tray/AppIndicator environment, and `brightnessctl` with user-writable backlight permissions. Python-based Linux installations also need Tk support for the settings dialog. The installers do not change system permissions.
+
+## Settings
+
+Right-click the tray icon and choose **Settings…**, or run:
+
+```bash
+lumitray settings
+lumitray settings --min 20 --max 90
+lumitray settings --min 25
+lumitray settings --max 90
+```
+
+Defaults are **20–95%**. Limits must be integers satisfying `5 <= minimum < maximum <= 100`. Invalid updates leave the existing configuration untouched. Changes apply on the next scheduled sample and never save camera frames.
 
 ## Commands
 
@@ -55,6 +76,10 @@ lumitray once
 # Change brightness slightly, verify it, then restore the original value
 lumitray brightness-test --delta 5
 
+# Create or remove per-user application launchers
+lumitray install [--autostart]
+lumitray uninstall
+
 # Run in the background tray
 lumitray tray
 ```
@@ -63,7 +88,35 @@ When running from the project without adding the console script to `PATH`, use `
 
 ## Tray controls
 
-The tray menu provides status, pause/resume, brightness bias, quick calibration, automatic-adjustment enable/disable, login autostart, and Exit. Only one tray instance can run at a time.
+The tray menu provides status, pause/resume, brightness bias, settings, quick calibration, automatic-adjustment enable/disable, login autostart, and Exit. Only one tray instance can run at a time.
+
+## Ambient-light response
+
+The generic response interpolates between these normalized camera-luminance anchors:
+
+| Camera-relative luminance | Target before bias and user limits |
+| --- | --- |
+| 0.00 | 20% |
+| 0.08 | 25% |
+| 0.20 | 40% |
+| 0.40 | 55% |
+| 0.60 | 70% |
+| 0.80 | 85% |
+| 1.00 | 95% |
+
+The curve is inspired by adaptive-brightness research, but normalized camera luminance is **not measured lux**. Webcam exposure, gain, direction, and scene content vary. Quick calibration, brightness bias, smoothing, a deadband, and maximum-step limits let LumiTray adapt without abrupt changes.
+
+Research references:
+
+- Microsoft adaptive-brightness guidance: https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/sensors-adaptive-brightness
+- Controlled screen-brightness study: https://jps.ecnu.edu.cn/EN/abstract/abstract9078.shtml
+- Example of device-specific webcam/lux calibration: https://www.medrxiv.org/content/10.1101/2020.05.28.20115725v2.full-text
+
+## Platform details
+
+Windows uses native WinRT `MediaCapture` through `winsdk`, captures a 320 × 240 JPEG directly into memory, and closes the capture session after every sample. OpenCV is the camera backend on Linux.
+
+Linux standalone artifacts are built and CLI-smoke-tested in native CI; they are not hardware-verified from a Windows development machine.
 
 ## Configuration and logs
 
@@ -73,8 +126,9 @@ Settings and logs are stored in the platform-specific user configuration/log dir
 
 ```bash
 python -m venv .venv
-.venv/Scripts/python -m pip install -e . pytest  # Windows
-.venv/Scripts/python -m pytest -q               # Windows
+.venv/Scripts/python -m pip install -e ".[dev]"  # Windows
+.venv/Scripts/python -m pytest -q                 # Windows
+.venv/Scripts/python -m build
 ```
 
 The automated suite uses fake hardware. Real display verification is performed only by the explicit `brightness-test` command, which restores the original value in a `finally` path.
