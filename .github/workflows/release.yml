@@ -80,6 +80,8 @@ jobs:
           name: python-package
           path: dist
       - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
 
   github-release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -89,6 +91,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: release-assets
-      - run: gh release create "${GITHUB_REF_NAME}" release-assets/**/* --generate-notes
+      - run: gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" release-assets/**/* --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

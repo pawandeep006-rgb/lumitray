@@ -18,3 +18,11 @@ def test_linux_release_build_uses_virtual_display_for_tray():
 
     assert "xvfb-run -a python -m pytest -q" in workflow
     assert "xvfb-run -a python -m PyInstaller" in workflow
+
+
+def test_release_publication_is_repeatable():
+    root = Path(__file__).parents[1]
+    workflow = (root / ".github/workflows/release.yml").read_text(encoding="utf-8")
+
+    assert 'gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}"' in workflow
+    assert "skip-existing: true" in workflow
