@@ -10,3 +10,11 @@ def test_release_version_and_entry_points():
     assert project["project"]["scripts"]["lumitray"] == "lumitray.cli:main"
     assert project["project"]["gui-scripts"]["lumitray-tray"] == "lumitray.cli:tray_main"
     assert (root / ".github/workflows/release.yml").exists()
+
+
+def test_linux_release_build_uses_virtual_display_for_tray():
+    root = Path(__file__).parents[1]
+    workflow = (root / ".github/workflows/release.yml").read_text(encoding="utf-8")
+
+    assert "xvfb-run -a python -m pytest -q" in workflow
+    assert "xvfb-run -a python -m PyInstaller" in workflow
