@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import logging
+import subprocess
 
 import pystray
 from PIL import Image, ImageDraw
 
 from lumitray.autostart import set_autostart
 from lumitray.instance_lock import SingleInstance
+from lumitray.settings import settings_process_command
 
 
 def create_icon_image() -> Image.Image:
@@ -36,6 +38,7 @@ class TrayApplication:
             pystray.MenuItem("Resume", self.resume),
             pystray.MenuItem("Brightness bias +5%", lambda icon, item: self._bias(5)),
             pystray.MenuItem("Brightness bias -5%", lambda icon, item: self._bias(-5)),
+            pystray.MenuItem("Settings…", self.open_settings),
             pystray.MenuItem("Quick calibration", self.quick_calibrate),
             pystray.MenuItem(
                 "Automatic adjustment",
@@ -65,6 +68,21 @@ class TrayApplication:
 
     def _bias(self, delta: int) -> None:
         self.service.adjust_bias(delta)
+
+    def open_settings(self, icon, item) -> None:
+        try:
+            result = subprocess.run(settings_process_command(), check=False)
+        except OSError as error:
+            if hasattr(icon, "notify"):
+                icon.notify(str(error), "LumiTray settings failed")
+            return
+        if result.returncode == 0:
+            self.service.reload_config()
+        elif result.returncode != 1 and hasattr(icon, "notify"):
+            icon.notify(
+                f"Settings exited with code {result.returncode}",
+                "LumiTray settings failed",
+            )
 
     def quick_calibrate(self, icon, item) -> None:
         try:

@@ -15,6 +15,7 @@ from lumitray.backends.factory import create_brightness_backend
 from lumitray.backends.power import PsutilPowerMonitor
 from lumitray.config import ConfigStore
 from lumitray.scheduler import Scheduler
+from lumitray.settings import update_brightness_limits
 
 
 def default_config_store() -> ConfigStore:
@@ -141,6 +142,31 @@ def _once() -> int:
     return 2 if result.status.endswith("_error") else 0
 
 
+def _settings(minimum: int | None, maximum: int | None) -> int:
+    store = default_config_store()
+    if minimum is None and maximum is None:
+        try:
+            from lumitray.settings_dialog import run_settings_dialog
+
+            return 0 if run_settings_dialog(store) else 1
+        except Exception as error:
+            _print({"status": "settings_error", "message": str(error)})
+            return 2
+    try:
+        config = update_brightness_limits(store, minimum, maximum)
+    except (OSError, ValueError) as error:
+        _print({"status": "settings_error", "message": str(error)})
+        return 2
+    _print(
+        {
+            "status": "ok",
+            "min_brightness_percent": config.min_brightness_percent,
+            "max_brightness_percent": config.max_brightness_percent,
+        }
+    )
+    return 0
+
+
 def _tray() -> int:
     configure_file_logging()
     from lumitray.tray import run_tray
@@ -149,6 +175,10 @@ def _tray() -> int:
     scheduler = Scheduler(service, power)
     run_tray(service, scheduler)
     return 0
+
+
+def tray_main() -> int:
+    return main(["tray"])
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -162,6 +192,9 @@ def main(argv: list[str] | None = None) -> int:
         "brightness-test", help="Temporarily change brightness and restore it"
     )
     test.add_argument("--delta", type=int, default=5)
+    settings = commands.add_parser("settings", help="Open or update brightness settings")
+    settings.add_argument("--min", type=int, dest="minimum")
+    settings.add_argument("--max", type=int, dest="maximum")
     commands.add_parser("tray", help="Run in the system tray")
     args = parser.parse_args(argv)
 
@@ -173,6 +206,8 @@ def main(argv: list[str] | None = None) -> int:
         return _once()
     if args.command == "brightness-test":
         return _brightness_test(args.delta)
+    if args.command == "settings":
+        return _settings(args.minimum, args.maximum)
     if args.command in (None, "tray"):
         return _tray()
     parser.error(f"Unknown command: {args.command}")
