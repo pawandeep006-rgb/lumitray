@@ -62,15 +62,15 @@ def test_brightness_limit_defaults_and_round_trip(tmp_path):
     store = ConfigStore(tmp_path / "config.json")
     config = store.load()
 
-    assert config.min_brightness_percent == 20
-    assert config.max_brightness_percent == 95
+    assert config.min_brightness_percent == 70
+    assert config.max_brightness_percent == 100
 
-    config.min_brightness_percent = 25
+    config.min_brightness_percent = 75
     config.max_brightness_percent = 90
     store.save(config)
     loaded = store.load()
 
-    assert loaded.min_brightness_percent == 25
+    assert loaded.min_brightness_percent == 75
     assert loaded.max_brightness_percent == 90
 
 
@@ -90,8 +90,8 @@ def test_invalid_brightness_limits_reset_both_to_defaults(tmp_path, raw):
 
     config = ConfigStore(path).load()
 
-    assert config.min_brightness_percent == 20
-    assert config.max_brightness_percent == 95
+    assert config.min_brightness_percent == 70
+    assert config.max_brightness_percent == 100
 
 
 def test_direct_invalid_brightness_limits_are_rejected():

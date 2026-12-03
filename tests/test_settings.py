@@ -14,7 +14,7 @@ def test_update_one_limit_preserves_other_settings(tmp_path):
     updated = update_brightness_limits(store, minimum=25)
 
     assert updated.min_brightness_percent == 25
-    assert updated.max_brightness_percent == 95
+    assert updated.max_brightness_percent == 100
     assert updated.bias_percent == 7
     assert store.load().min_brightness_percent == 25
 
@@ -37,3 +37,10 @@ def test_settings_command_uses_module_for_normal_python():
         "lumitray",
         "settings",
     ]
+
+
+def test_frozen_settings_command_dispatches_to_current_executable(monkeypatch):
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", "lumitray-tray.exe")
+
+    assert settings_process_command() == ["lumitray-tray.exe", "settings"]

@@ -35,8 +35,8 @@ class AppConfig:
     max_step_percent: int = 8
     manual_pause_seconds: int = 900
     autostart: bool = False
-    min_brightness_percent: int = 20
-    max_brightness_percent: int = 95
+    min_brightness_percent: int = 70
+    max_brightness_percent: int = 100
     calibration_points: list[tuple[float, int]] = field(default_factory=list)
 
     def __post_init__(self) -> None:

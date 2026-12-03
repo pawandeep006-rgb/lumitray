@@ -1,6 +1,6 @@
 import pytest
 
-from lumitray.cli import verify_brightness_change
+from lumitray.cli import tray_main, verify_brightness_change
 
 
 class SequenceBrightness:
@@ -53,3 +53,16 @@ def test_brightness_test_rejects_large_delta():
 
     with pytest.raises(ValueError, match="between 1 and 20"):
         verify_brightness_change(backend, delta=50)
+
+
+def test_tray_entry_point_preserves_command_line_arguments(monkeypatch):
+    calls = []
+
+    def fake_main(argv=None):
+        calls.append(argv)
+        return 7
+
+    monkeypatch.setattr("lumitray.cli.main", fake_main)
+
+    assert tray_main() == 7
+    assert calls == [None]

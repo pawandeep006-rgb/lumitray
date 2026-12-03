@@ -27,7 +27,7 @@ def test_bias_and_single_point_calibration_shift_target():
 
 
 def test_two_point_calibration_interpolates():
-    config = AppConfig()
+    config = AppConfig(min_brightness_percent=5, max_brightness_percent=100)
     config.calibration_points = [(0.2, 30), (0.8, 90)]
     policy = BrightnessPolicy(config)
 
@@ -57,7 +57,9 @@ def test_invalid_luminance_is_rejected():
 
 
 def test_research_informed_curve_anchors_and_monotonicity():
-    policy = BrightnessPolicy(AppConfig())
+    policy = BrightnessPolicy(
+        AppConfig(min_brightness_percent=5, max_brightness_percent=100)
+    )
     anchors = [
         (0.0, 20),
         (0.08, 25),

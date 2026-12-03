@@ -77,7 +77,7 @@ class TrayApplication:
                 icon.notify(str(error), "LumiTray settings failed")
             return
         if result.returncode == 0:
-            self.service.reload_config()
+            self.service.apply_saved_settings()
         elif result.returncode != 1 and hasattr(icon, "notify"):
             icon.notify(
                 f"Settings exited with code {result.returncode}",

@@ -175,6 +175,10 @@ class LumiTrayService:
         self.last_applied = None
         return self.config
 
+    def apply_saved_settings(self) -> SampleResult:
+        self.reload_config()
+        return self.run_once()
+
     def _save(self) -> None:
         if self.config_store is not None:
             self.config_store.save(self.config)

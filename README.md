@@ -12,7 +12,7 @@ LumiTray is a background Windows/Linux application that approximates ambient lig
 
 ## Install with pipx
 
-Requires Python 3.11 or newer:
+Requires Python 3.11 or newer, including Python 3.14:
 
 ```bash
 pipx install lumitray
@@ -54,12 +54,12 @@ Right-click the tray icon and choose **Settings…**, or run:
 
 ```bash
 lumitray settings
-lumitray settings --min 20 --max 90
-lumitray settings --min 25
+lumitray settings --min 70 --max 100
+lumitray settings --min 75
 lumitray settings --max 90
 ```
 
-Defaults are **20–95%**. Limits must be integers satisfying `5 <= minimum < maximum <= 100`. Invalid updates leave the existing configuration untouched. Changes apply on the next scheduled sample and never save camera frames.
+Defaults are **70–100%**. Limits must be integers satisfying `5 <= minimum < maximum <= 100`. Invalid updates leave the existing configuration untouched. Saving from the tray applies the settings immediately when automatic adjustment is active; paused and disabled states are preserved. Camera frames are never saved.
 
 ## Commands
 
@@ -114,7 +114,7 @@ Research references:
 
 ## Platform details
 
-Windows uses native WinRT `MediaCapture` through `winsdk`, captures a 320 × 240 JPEG directly into memory, and closes the capture session after every sample. OpenCV is the camera backend on Linux.
+On Windows with Python 3.11–3.13, LumiTray uses native WinRT `MediaCapture` through `winsdk`, captures a 320 × 240 JPEG directly into memory, and closes the capture session after every sample. Python 3.14 uses OpenCV because `winsdk` does not yet provide Python 3.14 binaries. OpenCV is also the camera backend on Linux.
 
 Linux standalone artifacts are built and CLI-smoke-tested in native CI; they are not hardware-verified from a Windows development machine.
 

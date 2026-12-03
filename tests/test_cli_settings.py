@@ -12,7 +12,7 @@ def test_cli_settings_updates_only_requested_limit(tmp_path, monkeypatch, capsys
 
     assert result == 0
     assert store.load().min_brightness_percent == 25
-    assert store.load().max_brightness_percent == 95
+    assert store.load().max_brightness_percent == 100
     assert json.loads(capsys.readouterr().out)["min_brightness_percent"] == 25
 
 
@@ -23,7 +23,7 @@ def test_cli_settings_rejects_invalid_range(tmp_path, monkeypatch, capsys):
     result = main(["settings", "--min", "100"])
 
     assert result == 2
-    assert store.load().min_brightness_percent == 20
+    assert store.load().min_brightness_percent == 70
     assert json.loads(capsys.readouterr().out)["status"] == "settings_error"
 
 

@@ -74,21 +74,21 @@ def test_pause_and_resume_delegate_to_service():
     assert service.resume_calls == 1
 
 
-def test_saved_settings_reload_running_service(monkeypatch):
+def test_saved_settings_apply_to_running_service(monkeypatch):
     class Result:
         returncode = 0
 
     service = FakeService()
-    service.reload_calls = 0
-    service.reload_config = lambda: setattr(
-        service, "reload_calls", service.reload_calls + 1
+    service.apply_calls = 0
+    service.apply_saved_settings = lambda: setattr(
+        service, "apply_calls", service.apply_calls + 1
     )
     tray = TrayApplication(service, FakeScheduler(), FakeIcon())
     monkeypatch.setattr("lumitray.tray.subprocess.run", lambda *args, **kwargs: Result())
 
     tray.open_settings(None, None)
 
-    assert service.reload_calls == 1
+    assert service.apply_calls == 1
 
 
 def test_cancelled_settings_do_not_reload(monkeypatch):

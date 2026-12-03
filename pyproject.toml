@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lumitray"
-version = "0.2.0"
+version = "0.3.0"
 description = "Privacy-preserving webcam-based automatic laptop brightness"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -16,7 +16,7 @@ dependencies = [
   "Pillow>=10",
   "pystray>=0.19",
   "screen-brightness-control>=0.24",
-  "winsdk>=1.0.0b10; platform_system == 'Windows'",
+  "winsdk>=1.0.0b10; platform_system == 'Windows' and python_version < '3.14'",
 ]
 
 [project.optional-dependencies]

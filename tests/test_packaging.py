@@ -6,7 +6,7 @@ def test_release_version_and_entry_points():
     root = Path(__file__).parents[1]
     project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
 
-    assert project["project"]["version"] == "0.2.0"
+    assert project["project"]["version"] == "0.3.0"
     assert project["project"]["scripts"]["lumitray"] == "lumitray.cli:main"
     assert project["project"]["gui-scripts"]["lumitray-tray"] == "lumitray.cli:tray_main"
     assert (root / ".github/workflows/release.yml").exists()
@@ -26,3 +26,15 @@ def test_release_publication_is_repeatable():
 
     assert 'gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}"' in workflow
     assert "skip-existing: true" in workflow
+
+
+def test_python_314_build_does_not_require_unsupported_winsdk():
+    root = Path(__file__).parents[1]
+    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    workflow = (root / ".github/workflows/release.yml").read_text(encoding="utf-8")
+
+    assert (
+        "winsdk>=1.0.0b10; platform_system == 'Windows' and python_version < '3.14'"
+        in project["project"]["dependencies"]
+    )
+    assert workflow.count('python-version: "3.14"') == 2

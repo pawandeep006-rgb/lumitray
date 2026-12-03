@@ -142,3 +142,28 @@ def test_reload_config_replaces_policy_without_camera_or_unpause(tmp_path):
     assert service.policy.config is loaded
     assert service.pause_until == 1900.0
     assert service.sampler.calls == 0
+
+
+def test_apply_saved_settings_reloads_and_runs_immediately(tmp_path):
+    from lumitray.config import ConfigStore
+
+    store = ConfigStore(tmp_path / "config.json")
+    store.save(AppConfig(min_brightness_percent=35, max_brightness_percent=80))
+    service = LumiTrayService(
+        config=store.load(),
+        sampler=FakeSampler(),
+        power_monitor=FakePower(),
+        brightness=FakeBrightness(value=50),
+        config_store=store,
+        clock=lambda: 1000.0,
+    )
+    store.save(AppConfig(min_brightness_percent=70, max_brightness_percent=100))
+
+    result = service.apply_saved_settings()
+
+    assert result.status == "adjusted"
+    assert result.target_brightness == 58
+    assert service.config.min_brightness_percent == 70
+    assert service.config.max_brightness_percent == 100
+    assert service.sampler.calls == 1
+    assert service.brightness.set_values == [58]

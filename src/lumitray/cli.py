@@ -208,7 +208,7 @@ def _tray() -> int:
 
 
 def tray_main() -> int:
-    return main(["tray"])
+    return main()
 
 
 def main(argv: list[str] | None = None) -> int:
