@@ -25,3 +25,26 @@ def test_cli_settings_rejects_invalid_range(tmp_path, monkeypatch, capsys):
     assert result == 2
     assert store.load().min_brightness_percent == 20
     assert json.loads(capsys.readouterr().out)["status"] == "settings_error"
+
+
+def test_cli_install_and_uninstall_delegate_to_integration(
+    tmp_path, monkeypatch, capsys
+):
+    store = ConfigStore(tmp_path / "config.json")
+    launcher = tmp_path / "LumiTray.cmd"
+    calls = []
+
+    def fake_install(autostart=False):
+        calls.append(autostart)
+        return launcher
+
+    monkeypatch.setattr("lumitray.cli.default_config_store", lambda: store)
+    monkeypatch.setattr("lumitray.cli.install_launchers", fake_install)
+    monkeypatch.setattr("lumitray.cli.uninstall_launchers", lambda: calls.append("remove"))
+
+    assert main(["install", "--autostart"]) == 0
+    assert store.load().autostart is True
+    assert main(["uninstall"]) == 0
+    assert store.load().autostart is False
+    assert calls == [True, "remove"]
+    capsys.readouterr()

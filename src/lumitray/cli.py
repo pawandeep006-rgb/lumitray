@@ -14,6 +14,7 @@ from lumitray.backends.camera_factory import create_camera_sampler
 from lumitray.backends.factory import create_brightness_backend
 from lumitray.backends.power import PsutilPowerMonitor
 from lumitray.config import ConfigStore
+from lumitray.integration import install_launchers, uninstall_launchers
 from lumitray.scheduler import Scheduler
 from lumitray.settings import update_brightness_limits
 
@@ -167,6 +168,35 @@ def _settings(minimum: int | None, maximum: int | None) -> int:
     return 0
 
 
+def _install(autostart: bool) -> int:
+    try:
+        path = install_launchers(autostart=autostart)
+        store = default_config_store()
+        if autostart:
+            config = store.load()
+            config.autostart = True
+            store.save(config)
+    except (OSError, RuntimeError) as error:
+        _print({"status": "install_error", "message": str(error)})
+        return 2
+    _print({"status": "ok", "launcher": str(path)})
+    return 0
+
+
+def _uninstall() -> int:
+    try:
+        uninstall_launchers()
+        store = default_config_store()
+        config = store.load()
+        config.autostart = False
+        store.save(config)
+    except (OSError, RuntimeError) as error:
+        _print({"status": "uninstall_error", "message": str(error)})
+        return 2
+    _print({"status": "ok", "configuration_preserved": True})
+    return 0
+
+
 def _tray() -> int:
     configure_file_logging()
     from lumitray.tray import run_tray
@@ -195,6 +225,9 @@ def main(argv: list[str] | None = None) -> int:
     settings = commands.add_parser("settings", help="Open or update brightness settings")
     settings.add_argument("--min", type=int, dest="minimum")
     settings.add_argument("--max", type=int, dest="maximum")
+    install = commands.add_parser("install", help="Create per-user application launchers")
+    install.add_argument("--autostart", action="store_true")
+    commands.add_parser("uninstall", help="Remove launchers but preserve configuration")
     commands.add_parser("tray", help="Run in the system tray")
     args = parser.parse_args(argv)
 
@@ -208,6 +241,10 @@ def main(argv: list[str] | None = None) -> int:
         return _brightness_test(args.delta)
     if args.command == "settings":
         return _settings(args.minimum, args.maximum)
+    if args.command == "install":
+        return _install(args.autostart)
+    if args.command == "uninstall":
+        return _uninstall()
     if args.command in (None, "tray"):
         return _tray()
     parser.error(f"Unknown command: {args.command}")
