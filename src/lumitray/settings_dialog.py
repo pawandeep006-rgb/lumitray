@@ -4,9 +4,10 @@ from lumitray.config import ConfigStore, validate_brightness_limits
 from lumitray.settings import update_brightness_limits
 
 
-def validate_dialog_values(minimum: int, maximum: int) -> tuple[int, int]:
-    validate_brightness_limits(minimum, maximum)
-    return minimum, maximum
+def validate_dialog_values(minimum: float, maximum: float) -> tuple[int, int]:
+    low, high = round(minimum), round(maximum)
+    validate_brightness_limits(low, high)
+    return low, high
 
 
 def run_settings_dialog(store: ConfigStore) -> bool:
@@ -19,21 +20,35 @@ def run_settings_dialog(store: ConfigStore) -> bool:
     root.resizable(False, False)
     saved = False
 
-    minimum = tk.IntVar(value=config.min_brightness_percent)
-    maximum = tk.IntVar(value=config.max_brightness_percent)
+    minimum = tk.DoubleVar(value=config.min_brightness_percent)
+    maximum = tk.DoubleVar(value=config.max_brightness_percent)
+    minimum_label = tk.StringVar(value=str(config.min_brightness_percent))
+    maximum_label = tk.StringVar(value=str(config.max_brightness_percent))
     error = tk.StringVar(value="")
 
     frame = ttk.Frame(root, padding=16)
     frame.grid()
     ttk.Label(frame, text="Minimum brightness").grid(row=0, column=0, sticky="w")
-    ttk.Label(frame, textvariable=minimum, width=4).grid(row=0, column=1)
+    ttk.Label(frame, textvariable=minimum_label, width=4).grid(row=0, column=1)
     ttk.Scale(
-        frame, from_=5, to=99, variable=minimum, orient="horizontal", length=260
+        frame,
+        from_=5,
+        to=99,
+        variable=minimum,
+        orient="horizontal",
+        length=260,
+        command=lambda _value: minimum_label.set(f"{minimum.get():.0f}"),
     ).grid(row=1, column=0, columnspan=2, sticky="ew")
     ttk.Label(frame, text="Maximum brightness").grid(row=2, column=0, sticky="w")
-    ttk.Label(frame, textvariable=maximum, width=4).grid(row=2, column=1)
+    ttk.Label(frame, textvariable=maximum_label, width=4).grid(row=2, column=1)
     ttk.Scale(
-        frame, from_=6, to=100, variable=maximum, orient="horizontal", length=260
+        frame,
+        from_=6,
+        to=100,
+        variable=maximum,
+        orient="horizontal",
+        length=260,
+        command=lambda _value: maximum_label.set(f"{maximum.get():.0f}"),
     ).grid(row=3, column=0, columnspan=2, sticky="ew")
     ttk.Label(frame, textvariable=error, foreground="red").grid(
         row=4, column=0, columnspan=2, sticky="w"
