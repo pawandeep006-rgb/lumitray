@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lumitray"
+version = "0.1.0"
+description = "Privacy-preserving webcam-based automatic laptop brightness"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=1.26",
+  "opencv-python-headless>=4.8,<5",
+  "psutil>=5.9",
+  "platformdirs>=4",
+  "Pillow>=10",
+  "pystray>=0.19",
+  "screen-brightness-control>=0.24",
+  "winsdk>=1.0.0b10; platform_system == 'Windows'",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+lumitray = "lumitray.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"

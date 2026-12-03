@@ -1,0 +1,181 @@
+from __future__ import annotations
+
+import logging
+import time
+
+from lumitray.camera import CameraUnavailableError
+from lumitray.config import AppConfig
+from lumitray.estimator import InvalidFrameError
+from lumitray.models import PowerState, SampleResult
+from lumitray.policy import BrightnessPolicy
+
+
+class LumiTrayService:
+    def __init__(
+        self,
+        config: AppConfig,
+        sampler,
+        power_monitor,
+        brightness,
+        config_store=None,
+        clock=time.monotonic,
+    ):
+        self.config = config
+        self.sampler = sampler
+        self.power_monitor = power_monitor
+        self.brightness = brightness
+        self.config_store = config_store
+        self._clock = clock
+        self.policy = BrightnessPolicy(config)
+        self.pause_until = 0.0
+        self.last_applied: int | None = None
+        self.failures = 0
+        self.last_result = SampleResult(status="starting", power=PowerState.UNKNOWN.value)
+        self.logger = logging.getLogger(__name__)
+
+    def now(self) -> float:
+        return self._clock()
+
+    def _power_state(self) -> PowerState:
+        try:
+            return self.power_monitor.power_state()
+        except Exception:
+            return PowerState.UNKNOWN
+
+    def _finish(self, result: SampleResult, failed: bool = False) -> SampleResult:
+        self.failures = self.failures + 1 if failed else 0
+        self.last_result = result
+        self.logger.info(
+            "status=%s power=%s luminance=%s current=%s target=%s changed=%s message=%s",
+            result.status,
+            result.power,
+            result.luminance,
+            result.current_brightness,
+            result.target_brightness,
+            result.changed,
+            result.message,
+        )
+        return result
+
+    def run_once(self) -> SampleResult:
+        power = self._power_state()
+        if not self.config.enabled:
+            return self._finish(SampleResult("disabled", power.value))
+        now = self.now()
+        if self.pause_until > now:
+            return self._finish(SampleResult("paused", power.value))
+
+        try:
+            current = self.brightness.get_brightness()
+        except Exception as error:
+            return self._finish(
+                SampleResult("brightness_error", power.value, message=str(error)),
+                failed=True,
+            )
+
+        if (
+            self.last_applied is not None
+            and abs(current - self.last_applied) > self.config.deadband_percent
+        ):
+            self.pause_until = now + self.config.manual_pause_seconds
+            return self._finish(
+                SampleResult(
+                    "manual_override",
+                    power.value,
+                    current_brightness=current,
+                    message="Automatic adjustment paused for 15 minutes",
+                )
+            )
+
+        try:
+            sample = self.sampler.sample()
+        except (CameraUnavailableError, InvalidFrameError, OSError) as error:
+            return self._finish(
+                SampleResult(
+                    "camera_error",
+                    power.value,
+                    current_brightness=current,
+                    message=str(error),
+                ),
+                failed=True,
+            )
+
+        try:
+            target = self.policy.choose_brightness(sample.luminance, current)
+            if target is None:
+                return self._finish(
+                    SampleResult(
+                        "unchanged",
+                        power.value,
+                        sample.luminance,
+                        current,
+                        current,
+                        False,
+                        sample.acquisition_seconds,
+                    )
+                )
+            self.brightness.set_brightness(target)
+        except Exception as error:
+            return self._finish(
+                SampleResult(
+                    "brightness_error",
+                    power.value,
+                    sample.luminance,
+                    current,
+                    message=str(error),
+                    acquisition_seconds=sample.acquisition_seconds,
+                ),
+                failed=True,
+            )
+
+        self.last_applied = target
+        return self._finish(
+            SampleResult(
+                "adjusted",
+                power.value,
+                sample.luminance,
+                current,
+                target,
+                True,
+                sample.acquisition_seconds,
+            )
+        )
+
+    def pause(self) -> None:
+        self.pause_until = self.now() + self.config.manual_pause_seconds
+
+    def resume(self) -> None:
+        self.pause_until = 0.0
+        self.last_applied = None
+        self.policy.reset_smoothing()
+
+    def set_enabled(self, enabled: bool) -> None:
+        self.config.enabled = enabled
+        self.resume()
+        self._save()
+
+    def adjust_bias(self, delta: int) -> int:
+        self.config.bias_percent = max(-100, min(100, self.config.bias_percent + delta))
+        self.policy.reset_smoothing()
+        self._save()
+        return self.config.bias_percent
+
+    def quick_calibrate(self) -> int:
+        sample = self.sampler.sample()
+        brightness = self.brightness.get_brightness()
+        self.config.add_calibration_point(sample.luminance, brightness)
+        self.policy.reset_smoothing()
+        self._save()
+        return brightness
+
+    def _save(self) -> None:
+        if self.config_store is not None:
+            self.config_store.save(self.config)
+
+    def status_text(self) -> str:
+        result = self.last_result
+        text = f"{result.status.replace('_', ' ').title()} · {result.power}"
+        if self.pause_until > self.now():
+            remaining = max(0, round((self.pause_until - self.now()) / 60))
+            text += f" · resumes in {remaining} min"
+        return text
