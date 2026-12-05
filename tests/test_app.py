@@ -281,6 +281,27 @@ def test_successful_capture_clears_camera_error_state():
     assert service.camera_error_info() is None
 
 
+def test_successful_capture_clears_camera_error_before_brightness_error():
+    service = make_service(
+        camera_error=CameraUnavailableError("Camera 0 is not available")
+    )
+    assert service.run_once().status == "camera_error"
+    assert service.camera_error_info() is not None
+
+    service.sampler.error = None
+
+    def fail_set(_value):
+        raise RuntimeError("brightness write failed")
+
+    service.brightness.set_brightness = fail_set
+    result = service.run_once()
+
+    assert result.status == "brightness_error"
+    assert result.error_category is None
+    assert service.camera_error_info() is None
+    assert "Camera Error" not in service.status_text()
+
+
 def test_reset_camera_invokes_sampler_reset():
     service = make_service()
     calls = []

@@ -129,6 +129,7 @@ class LumiTrayService:
                 camera_error=info,
             )
 
+        self.last_camera_error = None
         try:
             target = self.policy.choose_brightness(sample.luminance, current)
             if target is None:
