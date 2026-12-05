@@ -95,6 +95,19 @@ When running from the project without adding the console script to `PATH`, use `
 
 The tray menu provides status, pause/resume, brightness bias, settings, quick calibration, automatic-adjustment enable/disable, login autostart, and Exit. Only one tray instance can run at a time.
 
+When the camera cannot provide a frame, the tray tooltip and the disabled status area show a short category such as **Camera not found**, **Camera in use**, or **Camera access blocked**. The disabled detail row keeps the original technical error for diagnosis. LumiTray sends one tray notification when a new camera-error episode starts; a successful frame clears the error and restores the normal tooltip.
+
+While a camera error is active, **Retry now** requests an immediate sample without waiting for the next interval. **Quick fix** is context-sensitive:
+
+- **Camera not found:** resets LumiTray's camera backend, attempts a non-administrative device rescan, and retries. If the camera is still unavailable, the item changes to **Open Device Manager**.
+- **Camera in use:** releases only LumiTray's camera handle and retries. LumiTray never closes other applications; persistent errors keep the instruction to close apps using the camera.
+- **Camera access blocked:** opens Windows camera privacy settings. LumiTray never changes permissions automatically.
+- **Dark or covered lens:** shows instructions to check the lens and lighting, then retries.
+- **Invalid frame or driver failure:** recreates the capture session and retries. Persistent driver failures offer Windows camera troubleshooting.
+- **Unknown failure:** runs the safe reset/retry sequence and preserves the original error in the detail row and log.
+
+Quick fixes and Retry now never start concurrent captures. Repeated clicks coalesce into one pending request, and automatic retries remain bounded by the existing failure backoff. No recovery action kills other processes, installs drivers, changes privacy permissions, requires administrator rights, or saves a photo.
+
 ## Ambient-light response
 
 The generic response interpolates between these normalized camera-luminance anchors:
