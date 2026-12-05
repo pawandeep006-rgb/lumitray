@@ -8,7 +8,9 @@ def test_release_version_and_entry_points():
 
     assert project["project"]["version"] == "0.3.0"
     assert project["project"]["scripts"]["lumitray"] == "lumitray.cli:main"
-    assert project["project"]["gui-scripts"]["lumitray-tray"] == "lumitray.cli:tray_main"
+    assert (
+        project["project"]["gui-scripts"]["lumitray-tray"] == "lumitray.cli:tray_main"
+    )
     assert (root / ".github/workflows/release.yml").exists()
 
 
@@ -24,8 +26,26 @@ def test_release_publication_is_repeatable():
     root = Path(__file__).parents[1]
     workflow = (root / ".github/workflows/release.yml").read_text(encoding="utf-8")
 
-    assert 'gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}"' in workflow
+    assert (
+        'gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}"'
+        in workflow
+    )
     assert "skip-existing: true" in workflow
+
+
+def test_release_workflow_bakes_release_flag_for_artifacts():
+    root = Path(__file__).parents[1]
+    workflow = (root / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    release_source = (root / "src/lumitray/release.py").read_text(encoding="utf-8")
+    bake = (
+        "sed -i 's/^RELEASE_BUILD = False$/RELEASE_BUILD = True/' "
+        "src/lumitray/release.py"
+    )
+
+    assert "RELEASE_BUILD = False" in release_source
+    assert workflow.count(bake) == 2
+    assert workflow.index(bake) < workflow.index("python -m build")
+    assert workflow.rindex(bake) < workflow.index("python -m PyInstaller")
 
 
 def test_python_314_build_does_not_require_unsupported_winsdk():
