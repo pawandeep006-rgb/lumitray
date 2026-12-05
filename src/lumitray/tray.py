@@ -7,8 +7,17 @@ import pystray
 from PIL import Image, ImageDraw
 
 from lumitray.autostart import set_autostart
+from lumitray.camera_actions import CameraActions
+from lumitray.camera_recovery import (
+    CameraErrorCategory,
+    RecoveryAction,
+    quick_fix_for,
+)
 from lumitray.instance_lock import SingleInstance
+from lumitray.models import SampleResult
 from lumitray.settings import settings_process_command
+
+DEFAULT_TITLE = "LumiTray automatic brightness"
 
 
 def create_icon_image() -> Image.Image:
@@ -20,19 +29,42 @@ def create_icon_image() -> Image.Image:
 
 
 class TrayApplication:
-    def __init__(self, service, scheduler, icon=None):
+    def __init__(self, service, scheduler, icon=None, actions=None):
         self.service = service
         self.scheduler = scheduler
+        self.actions = actions or CameraActions()
+        self._notified_category: CameraErrorCategory | None = None
+        self._quick_fix_attempted: CameraErrorCategory | None = None
         self.icon = icon or pystray.Icon(
             "LumiTray",
             create_icon_image(),
-            "LumiTray automatic brightness",
+            DEFAULT_TITLE,
             menu=self._create_menu(),
         )
+        self.scheduler.on_result = self.handle_result
 
     def _create_menu(self) -> pystray.Menu:
         return pystray.Menu(
-            pystray.MenuItem(lambda item: self.service.status_text(), None, enabled=False),
+            pystray.MenuItem(
+                lambda item: self.service.status_text(), None, enabled=False
+            ),
+            pystray.MenuItem(
+                lambda item: self.service.error_detail_text() or "",
+                None,
+                enabled=False,
+                visible=self._camera_error_visible,
+            ),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem(
+                "Retry now",
+                self.retry_now,
+                visible=self._camera_error_visible,
+            ),
+            pystray.MenuItem(
+                lambda item: self._quick_fix_label(),
+                self.quick_fix,
+                visible=self._camera_error_visible,
+            ),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Pause for 15 minutes", self.pause),
             pystray.MenuItem("Resume", self.resume),
@@ -52,6 +84,66 @@ class TrayApplication:
             ),
             pystray.MenuItem("Exit", self.exit),
         )
+
+    def _camera_error_visible(self, item) -> bool:
+        return self.service.camera_error_info() is not None
+
+    def _quick_fix_label(self) -> str:
+        info = self.service.camera_error_info()
+        if info is None:
+            return ""
+        return quick_fix_for(
+            info.category,
+            retried=self._quick_fix_attempted == info.category,
+        ).label
+
+    def handle_result(self, result: SampleResult) -> None:
+        info = self.service.camera_error_info()
+        if info is None:
+            self._notified_category = None
+            self._quick_fix_attempted = None
+            self.icon.title = DEFAULT_TITLE
+            return
+        self.icon.title = f"LumiTray: {info.tooltip}"
+        if info.category != self._notified_category:
+            self._notified_category = info.category
+            self._quick_fix_attempted = None
+            if hasattr(self.icon, "notify"):
+                self.icon.notify(info.user_message, "LumiTray camera error")
+
+    def retry_now(self, icon, item) -> None:
+        self.scheduler.request_sample()
+
+    def quick_fix(self, icon, item) -> None:
+        info = self.service.camera_error_info()
+        if info is None:
+            return
+        fix = quick_fix_for(
+            info.category,
+            retried=self._quick_fix_attempted == info.category,
+        )
+        if fix.action is RecoveryAction.OPEN_PRIVACY:
+            self.actions.open_privacy_settings()
+            return
+        if fix.action is RecoveryAction.OPEN_DEVICE_MANAGER:
+            self.actions.open_device_manager()
+            return
+        if fix.action is RecoveryAction.OPEN_TROUBLESHOOTING:
+            self.actions.open_troubleshooting()
+            return
+        self._quick_fix_attempted = info.category
+        if fix.action is RecoveryAction.RESET_RETRY:
+            category = info.category
+            self.scheduler.request_sample(
+                before_sample=lambda: self._reset_for(category)
+            )
+        else:
+            self.scheduler.request_sample()
+
+    def _reset_for(self, category: CameraErrorCategory) -> None:
+        self.service.reset_camera()
+        if category is CameraErrorCategory.MISSING:
+            self.actions.rescan_devices()
 
     def run(self) -> None:
         self.scheduler.start()
@@ -114,7 +206,9 @@ def run_tray(service, scheduler) -> None:
 
     lock = SingleInstance(user_config_path("LumiTray", "LumiTray") / "lumitray.lock")
     if not lock.acquire():
-        logging.getLogger(__name__).warning("Another LumiTray instance is already running")
+        logging.getLogger(__name__).warning(
+            "Another LumiTray instance is already running"
+        )
         return
     try:
         TrayApplication(service, scheduler).run()
