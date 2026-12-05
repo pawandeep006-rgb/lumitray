@@ -16,7 +16,7 @@ from lumitray.backends.power import PsutilPowerMonitor
 from lumitray.config import ConfigStore
 from lumitray.integration import install_launchers, uninstall_launchers
 from lumitray.scheduler import Scheduler
-from lumitray.settings import update_brightness_limits
+from lumitray.settings import update_settings
 
 
 def default_config_store() -> ConfigStore:
@@ -143,9 +143,24 @@ def _once() -> int:
     return 2 if result.status.endswith("_error") else 0
 
 
-def _settings(minimum: int | None, maximum: int | None) -> int:
+def _settings(
+    minimum: int | None,
+    maximum: int | None,
+    interval_minutes: int | None = None,
+    disable_on_battery: bool | None = None,
+    debug_mode: bool | None = None,
+) -> int:
     store = default_config_store()
-    if minimum is None and maximum is None:
+    if all(
+        value is None
+        for value in (
+            minimum,
+            maximum,
+            interval_minutes,
+            disable_on_battery,
+            debug_mode,
+        )
+    ):
         try:
             from lumitray.settings_dialog import run_settings_dialog
 
@@ -154,7 +169,14 @@ def _settings(minimum: int | None, maximum: int | None) -> int:
             _print({"status": "settings_error", "message": str(error)})
             return 2
     try:
-        config = update_brightness_limits(store, minimum, maximum)
+        config = update_settings(
+            store,
+            minimum=minimum,
+            maximum=maximum,
+            capture_interval_minutes=interval_minutes,
+            disable_on_battery=disable_on_battery,
+            debug_mode=debug_mode,
+        )
     except (OSError, ValueError) as error:
         _print({"status": "settings_error", "message": str(error)})
         return 2
@@ -163,6 +185,9 @@ def _settings(minimum: int | None, maximum: int | None) -> int:
             "status": "ok",
             "min_brightness_percent": config.min_brightness_percent,
             "max_brightness_percent": config.max_brightness_percent,
+            "capture_interval_minutes": config.capture_interval_minutes,
+            "disable_on_battery": config.disable_on_battery,
+            "debug_mode": config.debug_mode,
         }
     )
     return 0
@@ -222,10 +247,25 @@ def main(argv: list[str] | None = None) -> int:
         "brightness-test", help="Temporarily change brightness and restore it"
     )
     test.add_argument("--delta", type=int, default=5)
-    settings = commands.add_parser("settings", help="Open or update brightness settings")
+    settings = commands.add_parser(
+        "settings", help="Open or update brightness settings"
+    )
     settings.add_argument("--min", type=int, dest="minimum")
     settings.add_argument("--max", type=int, dest="maximum")
-    install = commands.add_parser("install", help="Create per-user application launchers")
+    settings.add_argument("--interval-minutes", type=int, dest="interval_minutes")
+    settings.add_argument(
+        "--disable-on-battery",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+    )
+    settings.add_argument(
+        "--debug",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+    )
+    install = commands.add_parser(
+        "install", help="Create per-user application launchers"
+    )
     install.add_argument("--autostart", action="store_true")
     commands.add_parser("uninstall", help="Remove launchers but preserve configuration")
     commands.add_parser("tray", help="Run in the system tray")
@@ -240,7 +280,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "brightness-test":
         return _brightness_test(args.delta)
     if args.command == "settings":
-        return _settings(args.minimum, args.maximum)
+        return _settings(
+            args.minimum,
+            args.maximum,
+            args.interval_minutes,
+            args.disable_on_battery,
+            args.debug,
+        )
     if args.command == "install":
         return _install(args.autostart)
     if args.command == "uninstall":
