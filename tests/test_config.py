@@ -5,13 +5,14 @@ import pytest
 from lumitray.config import AppConfig, ConfigStore
 
 
-def test_defaults_use_required_intervals(tmp_path):
+def test_defaults_use_capture_interval_and_privacy_settings(tmp_path):
     store = ConfigStore(tmp_path / "config.json")
 
     config = store.load()
 
-    assert config.ac_interval_seconds == 30
-    assert config.battery_interval_seconds == 300
+    assert config.capture_interval_minutes == 2
+    assert config.disable_on_battery is True
+    assert config.debug_mode is False
     assert config.deadband_percent == 3
     assert config.max_step_percent == 8
 
@@ -34,15 +35,14 @@ def test_round_trip_and_corrupt_recovery(tmp_path):
 def test_validation_clamps_unsafe_values(tmp_path):
     path = tmp_path / "config.json"
     path.write_text(
-        '{"ac_interval_seconds": -1, "battery_interval_seconds": 0, '
+        '{"capture_interval_minutes": 99, '
         '"bias_percent": 500, "smoothing_factor": 4, "camera_index": -2}',
         encoding="utf-8",
     )
 
     config = ConfigStore(path).load()
 
-    assert config.ac_interval_seconds == 30
-    assert config.battery_interval_seconds == 300
+    assert config.capture_interval_minutes == 10
     assert config.bias_percent == 100
     assert config.smoothing_factor == 1.0
     assert config.camera_index == 0
@@ -97,3 +97,52 @@ def test_invalid_brightness_limits_reset_both_to_defaults(tmp_path, raw):
 def test_direct_invalid_brightness_limits_are_rejected():
     with pytest.raises(ValueError, match="5 <= minimum < maximum <= 100"):
         AppConfig(min_brightness_percent=90, max_brightness_percent=20)
+
+
+def test_capture_and_debug_settings_round_trip(tmp_path):
+    store = ConfigStore(tmp_path / "config.json")
+    config = store.load()
+    config.capture_interval_minutes = 7
+    config.disable_on_battery = False
+    config.debug_mode = True
+    store.save(config)
+
+    loaded = store.load()
+
+    assert loaded.capture_interval_minutes == 7
+    assert loaded.disable_on_battery is False
+    assert loaded.debug_mode is True
+
+
+@pytest.mark.parametrize(
+    "raw_value,expected",
+    [
+        (0, 1),
+        (11, 10),
+        ("fast", 2),
+        (True, 2),
+    ],
+)
+def test_capture_interval_parsing_clamps_or_defaults(tmp_path, raw_value, expected):
+    path = tmp_path / "config.json"
+    path.write_text(
+        json.dumps({"capture_interval_minutes": raw_value}),
+        encoding="utf-8",
+    )
+
+    assert ConfigStore(path).load().capture_interval_minutes == expected
+
+
+def test_direct_invalid_capture_interval_is_rejected():
+    with pytest.raises(ValueError, match="1 to 10"):
+        AppConfig(capture_interval_minutes=0)
+
+
+def test_legacy_interval_keys_are_ignored(tmp_path):
+    path = tmp_path / "config.json"
+    path.write_text(
+        '{"ac_interval_seconds": 10, "battery_interval_seconds": 20}',
+        encoding="utf-8",
+    )
+
+    assert ConfigStore(path).load().capture_interval_minutes == 2

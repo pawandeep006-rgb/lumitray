@@ -10,8 +10,10 @@ def _clamp(value: float, low: float, high: float) -> float:
     return max(low, min(high, value))
 
 
-def _positive_int(value: Any, default: int) -> int:
-    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else default
+def _bounded_int(value: Any, default: int, low: int, high: int) -> int:
+    if not isinstance(value, int) or isinstance(value, bool):
+        return default
+    return max(low, min(high, value))
 
 
 def validate_brightness_limits(minimum: int, maximum: int) -> None:
@@ -23,10 +25,16 @@ def validate_brightness_limits(minimum: int, maximum: int) -> None:
         raise ValueError("Brightness limits must satisfy 5 <= minimum < maximum <= 100")
 
 
+def validate_capture_interval_minutes(minutes: int) -> None:
+    if type(minutes) is not int or not 1 <= minutes <= 10:
+        raise ValueError("Capture interval must be an integer from 1 to 10 minutes")
+
+
 @dataclass
 class AppConfig:
-    ac_interval_seconds: int = 30
-    battery_interval_seconds: int = 300
+    capture_interval_minutes: int = 2
+    disable_on_battery: bool = True
+    debug_mode: bool = False
     camera_index: int = 0
     enabled: bool = True
     bias_percent: int = 0
@@ -43,10 +51,17 @@ class AppConfig:
         validate_brightness_limits(
             self.min_brightness_percent, self.max_brightness_percent
         )
+        validate_capture_interval_minutes(self.capture_interval_minutes)
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> AppConfig:
         defaults = cls()
+        capture_interval = _bounded_int(
+            raw.get("capture_interval_minutes"),
+            defaults.capture_interval_minutes,
+            1,
+            10,
+        )
         bias = raw.get("bias_percent", defaults.bias_percent)
         smoothing = raw.get("smoothing_factor", defaults.smoothing_factor)
         deadband = raw.get("deadband_percent", defaults.deadband_percent)
@@ -77,12 +92,9 @@ class AppConfig:
                     continue
 
         return cls(
-            ac_interval_seconds=_positive_int(
-                raw.get("ac_interval_seconds"), defaults.ac_interval_seconds
-            ),
-            battery_interval_seconds=_positive_int(
-                raw.get("battery_interval_seconds"), defaults.battery_interval_seconds
-            ),
+            capture_interval_minutes=capture_interval,
+            disable_on_battery=raw.get("disable_on_battery", True) is not False,
+            debug_mode=raw.get("debug_mode", False) is True,
             camera_index=max(0, camera_index) if isinstance(camera_index, int) else 0,
             enabled=raw.get("enabled", True) is not False,
             bias_percent=round(_clamp(float(bias), -100.0, 100.0)),
