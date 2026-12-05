@@ -3,11 +3,12 @@ from __future__ import annotations
 import threading
 import time
 
+from lumitray.config import AppConfig
 from lumitray.models import PowerState
 
 
-def interval_for_power(state: PowerState) -> float:
-    return 30.0 if state == PowerState.AC else 300.0
+def capture_interval_seconds(config: AppConfig) -> float:
+    return float(config.capture_interval_minutes * 60)
 
 
 def failure_backoff(failures: int) -> float:
@@ -63,7 +64,7 @@ class Scheduler:
                 delay = (
                     failure_backoff(failures)
                     if result.status.endswith("_error")
-                    else interval_for_power(last_power or PowerState.UNKNOWN)
+                    else capture_interval_seconds(self.service.config)
                 )
                 next_sample = self._clock() + delay
 

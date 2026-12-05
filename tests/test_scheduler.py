@@ -2,20 +2,23 @@ import threading
 
 import pytest
 
+from lumitray.config import AppConfig
 from lumitray.models import PowerState, SampleResult
-from lumitray.scheduler import Scheduler, failure_backoff, interval_for_power
+from lumitray.scheduler import Scheduler, capture_interval_seconds, failure_backoff
 
 
 @pytest.mark.parametrize(
-    "state,seconds",
+    "minutes,seconds",
     [
-        (PowerState.AC, 30),
-        (PowerState.BATTERY, 300),
-        (PowerState.UNKNOWN, 300),
+        (1, 60.0),
+        (2, 120.0),
+        (10, 600.0),
     ],
 )
-def test_required_intervals(state, seconds):
-    assert interval_for_power(state) == seconds
+def test_capture_interval_seconds_comes_from_config(minutes, seconds):
+    config = AppConfig(capture_interval_minutes=minutes)
+
+    assert capture_interval_seconds(config) == seconds
 
 
 def test_failure_backoff_grows_and_caps():
@@ -34,6 +37,7 @@ class FakePower:
 
 class FakeService:
     def __init__(self):
+        self.config = AppConfig(capture_interval_minutes=1)
         self.calls = 0
         self.called = threading.Event()
 
