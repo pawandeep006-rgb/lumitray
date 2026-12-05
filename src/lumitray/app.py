@@ -170,6 +170,15 @@ class LumiTrayService:
             )
         )
 
+    def reset_camera(self) -> None:
+        reset = getattr(self.sampler, "reset", None)
+        if not callable(reset):
+            return
+        try:
+            reset()
+        except Exception:
+            self.logger.warning("Camera reset failed", exc_info=True)
+
     def pause(self) -> None:
         self.pause_until = self.now() + self.config.manual_pause_seconds
 

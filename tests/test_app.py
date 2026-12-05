@@ -279,3 +279,24 @@ def test_successful_capture_clears_camera_error_state():
     assert result.status == "adjusted"
     assert result.error_category is None
     assert service.camera_error_info() is None
+
+
+def test_reset_camera_invokes_sampler_reset():
+    service = make_service()
+    calls = []
+    service.sampler.reset = lambda: calls.append("reset")
+
+    service.reset_camera()
+
+    assert calls == ["reset"]
+
+
+def test_reset_camera_swallows_backend_failure():
+    service = make_service()
+
+    def fail():
+        raise RuntimeError("reset failed")
+
+    service.sampler.reset = fail
+
+    service.reset_camera()

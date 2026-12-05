@@ -92,3 +92,7 @@ def test_invalid_frame_is_retried_once_and_always_released(monkeypatch):
     assert 0.38 < sample.luminance < 0.40
     assert capture.released
     assert not capture.results
+
+
+def test_camera_reset_is_safe():
+    assert CameraSampler(0).reset() is None

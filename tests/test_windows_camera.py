@@ -117,3 +117,7 @@ def test_native_sampler_closes_capture_after_failure(monkeypatch):
         WinRtCameraSampler(0).sample()
 
     assert state["closed"]
+
+
+def test_native_camera_reset_is_safe():
+    assert WinRtCameraSampler(0).reset() is None

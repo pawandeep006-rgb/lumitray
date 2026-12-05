@@ -17,6 +17,10 @@ class CameraSampler:
     def __init__(self, camera_index: int = 0):
         self.camera_index = camera_index
 
+    def reset(self) -> None:
+        """Release persistent capture state; each sample opens a fresh capture."""
+        return None
+
     def sample(self) -> CameraSample:
         started = time.perf_counter()
         if sys.platform == "win32":

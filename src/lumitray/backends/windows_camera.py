@@ -17,6 +17,10 @@ class WinRtCameraSampler:
     def __init__(self, camera_index: int = 0):
         self.camera_index = camera_index
 
+    def reset(self) -> None:
+        """Release persistent capture state; each sample creates a new MediaCapture."""
+        return None
+
     @staticmethod
     def _close(resource) -> None:
         if resource is not None:
@@ -34,7 +38,10 @@ class WinRtCameraSampler:
             StreamingCaptureMode,
         )
         from winsdk.windows.media.mediaproperties import ImageEncodingProperties
-        from winsdk.windows.storage.streams import DataReader, InMemoryRandomAccessStream
+        from winsdk.windows.storage.streams import (
+            DataReader,
+            InMemoryRandomAccessStream,
+        )
 
         capture = MediaCapture()
         stream = None
