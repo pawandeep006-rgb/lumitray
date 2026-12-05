@@ -21,10 +21,14 @@ class FakeIcon:
     def __init__(self, fail_on_run=False):
         self.stop_calls = 0
         self.fail_on_run = fail_on_run
+        self.visible = False
 
-    def run(self):
+    def run(self, setup=None):
         if self.fail_on_run:
             raise RuntimeError("tray failure")
+        self.visible = True
+        if setup is not None:
+            setup(self)
 
     def stop(self):
         self.stop_calls += 1
@@ -65,6 +69,49 @@ def test_run_starts_and_finally_stops_scheduler():
 
     assert scheduler.start_calls == 1
     assert scheduler.stop_calls == 1
+
+
+class ImmediateScheduler(FakeScheduler):
+    def __init__(self):
+        super().__init__()
+        self.on_result = None
+
+    def start(self):
+        super().start()
+        self.on_result(SampleResult(status="camera_error", power="ac"))
+
+
+class ReadinessIcon(FakeIcon):
+    def __init__(self):
+        super().__init__()
+        self.ready = False
+        self.delivered = []
+        self.dropped = []
+
+    def run(self, setup=None):
+        self.ready = True
+        if setup is not None:
+            setup(self)
+        self.ready = False
+
+    def notify(self, message, title):
+        target = self.delivered if self.ready else self.dropped
+        target.append((message, title))
+
+
+def test_first_notification_is_not_lost_before_icon_readiness():
+    icon = ReadinessIcon()
+    service = FakeCameraService()
+    service.info = make_error("camera is in use")
+    scheduler = ImmediateScheduler()
+    tray = TrayApplication(service, scheduler, icon)
+
+    tray.run()
+
+    assert scheduler.start_calls == 1
+    assert icon.dropped == []
+    assert len(icon.delivered) == 1
+    assert icon.visible is True
 
 
 def test_pause_and_resume_delegate_to_service():
@@ -211,17 +258,13 @@ def test_error_detail_menu_row_contains_user_and_technical_message():
     tray = TrayApplication(service, RecordingScheduler(), FakeIcon())
 
     items = list(tray._create_menu())
-    detail = next(
-        item for item in items if "Close apps using it" in str(item)
-    )
+    detail = next(item for item in items if "Close apps using it" in str(item))
 
     assert detail.visible
     assert service.info.technical_message in str(detail)
 
     service.info = None
-    assert all(
-        "Close apps using it" not in str(item) for item in tray._create_menu()
-    )
+    assert all("Close apps using it" not in str(item) for item in tray._create_menu())
 
 
 def test_retry_now_requests_an_immediate_sample():
@@ -311,9 +354,7 @@ def test_persistent_missing_error_offers_device_manager():
 
 def test_persistent_driver_error_offers_troubleshooting():
     service = FakeCameraService()
-    service.info = make_error(
-        "Native Windows camera capture failed: driver error"
-    )
+    service.info = make_error("Native Windows camera capture failed: driver error")
     scheduler = RecordingScheduler()
     actions = FakeActions()
     tray = TrayApplication(service, scheduler, FakeIcon(), actions=actions)

@@ -146,11 +146,15 @@ class TrayApplication:
             self.actions.rescan_devices()
 
     def run(self) -> None:
-        self.scheduler.start()
         try:
-            self.icon.run()
+            self.icon.run(setup=self._start_after_ready)
         finally:
             self.scheduler.stop()
+
+    def _start_after_ready(self, icon=None) -> None:
+        target = self.icon if icon is None else icon
+        target.visible = True
+        self.scheduler.start()
 
     def pause(self, icon, item) -> None:
         self.service.pause()
