@@ -71,6 +71,7 @@ _HINTS = (
     (
         CameraErrorCategory.PRIVACY,
         (
+            "privacy",
             "access is denied",
             "0x80070005",
             "permission",

@@ -19,7 +19,7 @@ from lumitray.estimator import InvalidFrameError
         ),
         (
             CameraUnavailableError("Unable to open camera 0; check privacy settings"),
-            CameraErrorCategory.MISSING,
+            CameraErrorCategory.PRIVACY,
         ),
         (
             CameraUnavailableError("The camera is in use by another application"),
