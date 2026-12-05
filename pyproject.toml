@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lumitray"
-version = "0.3.0"
+version = "0.4.0"
 description = "Privacy-preserving webcam-based automatic laptop brightness"
 readme = "README.md"
 requires-python = ">=3.11"
