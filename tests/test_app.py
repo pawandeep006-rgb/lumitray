@@ -4,6 +4,7 @@ import pytest
 
 from lumitray.app import LumiTrayService
 from lumitray.camera import CameraUnavailableError
+from lumitray.camera_recovery import CameraErrorCategory
 from lumitray.config import AppConfig
 from lumitray.models import CameraSample, PowerState
 
@@ -246,3 +247,35 @@ def test_release_build_suppresses_debug_details(caplog, monkeypatch):
         service.run_once()
 
     assert "debug luminance=" not in caplog.text
+
+
+def test_camera_error_exposes_category_and_technical_message():
+    service = make_service(
+        camera_error=CameraUnavailableError("0x800700AA: camera is busy")
+    )
+
+    result = service.run_once()
+    info = service.camera_error_info()
+
+    assert result.status == "camera_error"
+    assert result.error_category == "busy"
+    assert info is not None
+    assert info.category is CameraErrorCategory.BUSY
+    assert info.technical_message == "0x800700AA: camera is busy"
+    assert service.status_text() == "Camera Error: Camera in use · ac"
+    assert info.technical_message in service.error_detail_text()
+
+
+def test_successful_capture_clears_camera_error_state():
+    service = make_service(
+        camera_error=CameraUnavailableError("Camera 0 is not available")
+    )
+    assert service.run_once().status == "camera_error"
+    assert service.camera_error_info() is not None
+
+    service.sampler.error = None
+    result = service.run_once()
+
+    assert result.status == "adjusted"
+    assert result.error_category is None
+    assert service.camera_error_info() is None

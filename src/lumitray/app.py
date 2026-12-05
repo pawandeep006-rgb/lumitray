@@ -4,6 +4,7 @@ import logging
 import time
 
 from lumitray.camera import CameraUnavailableError
+from lumitray.camera_recovery import CameraErrorInfo, classify_camera_error
 from lumitray.config import AppConfig
 from lumitray.estimator import InvalidFrameError
 from lumitray.models import PowerState, SampleResult
@@ -31,6 +32,7 @@ class LumiTrayService:
         self.pause_until = 0.0
         self.last_applied: int | None = None
         self.failures = 0
+        self.last_camera_error: CameraErrorInfo | None = None
         self.last_result = SampleResult(
             status="starting", power=PowerState.UNKNOWN.value
         )
@@ -45,9 +47,18 @@ class LumiTrayService:
         except Exception:
             return PowerState.UNKNOWN
 
-    def _finish(self, result: SampleResult, failed: bool = False) -> SampleResult:
+    def _finish(
+        self,
+        result: SampleResult,
+        failed: bool = False,
+        camera_error: CameraErrorInfo | None = None,
+    ) -> SampleResult:
         self.failures = self.failures + 1 if failed else 0
         self.last_result = result
+        if camera_error is not None:
+            self.last_camera_error = camera_error
+        elif result.status in {"adjusted", "unchanged"}:
+            self.last_camera_error = None
         self.logger.info(
             "status=%s power=%s luminance=%s current=%s target=%s changed=%s message=%s",
             result.status,
@@ -105,14 +116,17 @@ class LumiTrayService:
         try:
             sample = self.sampler.sample()
         except (CameraUnavailableError, InvalidFrameError, OSError) as error:
+            info = classify_camera_error(error)
             return self._finish(
                 SampleResult(
                     "camera_error",
                     power.value,
                     current_brightness=current,
-                    message=str(error),
+                    message=info.technical_message,
+                    error_category=info.category.value,
                 ),
                 failed=True,
+                camera_error=info,
             )
 
         try:
@@ -198,9 +212,23 @@ class LumiTrayService:
         if self.config_store is not None:
             self.config_store.save(self.config)
 
+    def camera_error_info(self) -> CameraErrorInfo | None:
+        return self.last_camera_error
+
+    def error_detail_text(self) -> str | None:
+        if self.last_camera_error is None:
+            return None
+        return (
+            f"{self.last_camera_error.user_message} "
+            f"{self.last_camera_error.technical_message}"
+        )
+
     def status_text(self) -> str:
         result = self.last_result
-        text = f"{result.status.replace('_', ' ').title()} · {result.power}"
+        if self.last_camera_error is not None:
+            text = f"Camera Error: {self.last_camera_error.tooltip} · {result.power}"
+        else:
+            text = f"{result.status.replace('_', ' ').title()} · {result.power}"
         if self.pause_until > self.now():
             remaining = max(0, round((self.pause_until - self.now()) / 60))
             text += f" · resumes in {remaining} min"

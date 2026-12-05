@@ -26,3 +26,4 @@ class SampleResult:
     changed: bool = False
     acquisition_seconds: float | None = None
     message: str | None = None
+    error_category: str | None = None
