@@ -1,10 +1,12 @@
 # LumiTray
 
-LumiTray is a background Windows/Linux application that approximates ambient light with one low-resolution webcam frame and adjusts the built-in laptop display. It samples every **30 seconds on AC power** and every **5 minutes on battery or unknown power**.
+LumiTray is a background Windows/Linux application that approximates ambient light with one low-resolution webcam frame and adjusts the built-in laptop display. It samples every **2 minutes by default**, with a configurable **1–10 minute** interval. On battery it pauses capture by default and resumes automatically when AC power returns.
 
 ## Privacy and accuracy
 
 - Frames are processed in memory and are never saved.
+- On battery, capture and brightness changes are skipped by default; the camera stays closed.
+- Debug mode writes only numeric luminance, acquisition time, and brightness values to the rotating log; it never saves frames.
 - There is no recording, face detection, telemetry, or cloud service.
 - The webcam is closed between measurements; its indicator may turn on briefly.
 - A webcam is not a true ambient-light sensor. Use quick calibration and brightness bias to adapt the approximation to your laptop and room.
@@ -55,11 +57,14 @@ Right-click the tray icon and choose **Settings…**, or run:
 ```bash
 lumitray settings
 lumitray settings --min 70 --max 100
-lumitray settings --min 75
-lumitray settings --max 90
+lumitray settings --interval-minutes 2
+lumitray settings --no-disable-on-battery
+lumitray settings --debug
 ```
 
-Defaults are **70–100%**. Limits must be integers satisfying `5 <= minimum < maximum <= 100`. Invalid updates leave the existing configuration untouched. Saving from the tray applies the settings immediately when automatic adjustment is active; paused and disabled states are preserved. Camera frames are never saved.
+Defaults are **70–100%** brightness, a **2-minute** capture interval, **Disable on battery** enabled, and **Debug mode** disabled. Brightness limits must be integers satisfying `5 <= minimum < maximum <= 100`. Capture intervals must be integers from `1` to `10` minutes. Invalid updates leave the existing configuration untouched. Saving from the tray applies the settings immediately when automatic adjustment is active; paused and disabled states are preserved. Camera frames are never saved.
+
+Debug mode writes numeric luminance, acquisition time, and current/target brightness details to the rotating log file. It does not enable photo saving. Release builds disable debug logging unconditionally, even if a configuration file contains `"debug_mode": true`.
 
 ## Commands
 
@@ -120,7 +125,7 @@ Linux standalone artifacts are built and CLI-smoke-tested in native CI; they are
 
 ## Configuration and logs
 
-Settings and logs are stored in the platform-specific user configuration/log directories reported by `platformdirs`. Configuration is JSON. Logs contain numeric status and error information, never images.
+Settings and logs are stored in the platform-specific user configuration/log directories reported by `platformdirs`. Configuration is JSON. Logs contain numeric status and error information plus detailed debug lines only when debug mode is enabled, never images.
 
 ## Development verification
 
