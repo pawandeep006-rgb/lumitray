@@ -8,6 +8,7 @@ from lumitray.config import AppConfig
 from lumitray.estimator import InvalidFrameError
 from lumitray.models import PowerState, SampleResult
 from lumitray.policy import BrightnessPolicy
+from lumitray.release import debug_logging_enabled
 
 
 class LumiTrayService:
@@ -30,7 +31,9 @@ class LumiTrayService:
         self.pause_until = 0.0
         self.last_applied: int | None = None
         self.failures = 0
-        self.last_result = SampleResult(status="starting", power=PowerState.UNKNOWN.value)
+        self.last_result = SampleResult(
+            status="starting", power=PowerState.UNKNOWN.value
+        )
         self.logger = logging.getLogger(__name__)
 
     def now(self) -> float:
@@ -55,12 +58,24 @@ class LumiTrayService:
             result.changed,
             result.message,
         )
+        if debug_logging_enabled(self.config) and result.luminance is not None:
+            self.logger.info(
+                "debug luminance=%.6f current_brightness=%s target_brightness=%s "
+                "changed=%s acquisition_seconds=%.3f",
+                result.luminance,
+                result.current_brightness,
+                result.target_brightness,
+                result.changed,
+                result.acquisition_seconds or 0.0,
+            )
         return result
 
     def run_once(self) -> SampleResult:
         power = self._power_state()
         if not self.config.enabled:
             return self._finish(SampleResult("disabled", power.value))
+        if self.config.disable_on_battery and power == PowerState.BATTERY:
+            return self._finish(SampleResult("battery_skipped", power.value))
         now = self.now()
         if self.pause_until > now:
             return self._finish(SampleResult("paused", power.value))

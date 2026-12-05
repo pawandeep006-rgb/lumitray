@@ -1,3 +1,5 @@
+import logging
+
 import pytest
 
 from lumitray.app import LumiTrayService
@@ -19,16 +21,21 @@ class FakeSampler:
 
 
 class FakePower:
+    def __init__(self, state=PowerState.AC):
+        self.state = state
+
     def power_state(self):
-        return PowerState.AC
+        return self.state
 
 
 class FakeBrightness:
     def __init__(self, value=50):
         self.value = value
         self.set_values = []
+        self.read_calls = 0
 
     def get_brightness(self):
+        self.read_calls += 1
         return self.value
 
     def set_brightness(self, value):
@@ -44,11 +51,17 @@ class FakeStore:
         self.saved.append(config)
 
 
-def make_service(last_applied=None, reported_brightness=50, camera_error=None):
+def make_service(
+    last_applied=None,
+    reported_brightness=50,
+    camera_error=None,
+    power_state=PowerState.AC,
+    debug_mode=False,
+):
     service = LumiTrayService(
-        config=AppConfig(),
+        config=AppConfig(debug_mode=debug_mode),
         sampler=FakeSampler(camera_error),
-        power_monitor=FakePower(),
+        power_monitor=FakePower(power_state),
         brightness=FakeBrightness(reported_brightness),
         config_store=FakeStore(),
         clock=lambda: 1000.0,
@@ -167,3 +180,69 @@ def test_apply_saved_settings_reloads_and_runs_immediately(tmp_path):
     assert service.config.max_brightness_percent == 100
     assert service.sampler.calls == 1
     assert service.brightness.set_values == [58]
+
+
+def test_battery_skip_does_not_open_camera_or_change_brightness():
+    service = make_service(power_state=PowerState.BATTERY, reported_brightness=50)
+
+    result = service.run_once()
+
+    assert result.status == "battery_skipped"
+    assert service.sampler.calls == 0
+    assert service.brightness.read_calls == 0
+    assert service.brightness.set_values == []
+
+
+def test_battery_behavior_can_use_normal_capture_and_adjustment():
+    service = make_service(power_state=PowerState.BATTERY, reported_brightness=20)
+    service.config.disable_on_battery = False
+
+    result = service.run_once()
+
+    assert result.status == "adjusted"
+    assert result.target_brightness == 28
+    assert service.sampler.calls == 1
+
+
+def test_normal_operation_resumes_when_ac_power_returns():
+    power = FakePower(PowerState.BATTERY)
+    service = LumiTrayService(
+        config=AppConfig(),
+        sampler=FakeSampler(),
+        power_monitor=power,
+        brightness=FakeBrightness(20),
+        config_store=FakeStore(),
+        clock=lambda: 1000.0,
+    )
+
+    assert service.run_once().status == "battery_skipped"
+
+    power.state = PowerState.AC
+
+    result = service.run_once()
+
+    assert result.status == "adjusted"
+    assert service.sampler.calls == 1
+    assert service.brightness.set_values == [28]
+
+
+def test_debug_mode_logs_luminance_and_brightness_details(caplog):
+    service = make_service(reported_brightness=20, debug_mode=True)
+
+    with caplog.at_level(logging.INFO):
+        service.run_once()
+
+    assert "debug luminance=0.400000" in caplog.text
+    assert "current_brightness=20" in caplog.text
+    assert "target_brightness=28" in caplog.text
+    assert "acquisition_seconds=0.100" in caplog.text
+
+
+def test_release_build_suppresses_debug_details(caplog, monkeypatch):
+    monkeypatch.setattr("lumitray.release.RELEASE_BUILD", True)
+    service = make_service(reported_brightness=20, debug_mode=True)
+
+    with caplog.at_level(logging.INFO):
+        service.run_once()
+
+    assert "debug luminance=" not in caplog.text
