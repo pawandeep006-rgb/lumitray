@@ -59,6 +59,32 @@ def test_classifies_camera_errors(error, category):
 
 
 @pytest.mark.parametrize(
+    ("technical_message", "category"),
+    [
+        (
+            "Native Windows camera capture failed: "
+            "(0xA00F4243, 'CameraReservedByAnotherApp')",
+            CameraErrorCategory.BUSY,
+        ),
+        (
+            "Native Windows camera capture failed: HRESULT (0xC00D3704)",
+            CameraErrorCategory.BUSY,
+        ),
+        (
+            "Native Windows camera capture failed: "
+            "(0xA00F4244, 'NoCamerasAreAttached')",
+            CameraErrorCategory.MISSING,
+        ),
+    ],
+)
+def test_wrapped_windows_hresult_messages_classify_by_code(technical_message, category):
+    info = classify_camera_error(CameraUnavailableError(technical_message))
+
+    assert info.category is category
+    assert info.technical_message == technical_message
+
+
+@pytest.mark.parametrize(
     ("category", "retried", "label", "action"),
     [
         (

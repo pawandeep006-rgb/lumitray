@@ -81,7 +81,15 @@ _HINTS = (
     ),
     (
         CameraErrorCategory.BUSY,
-        ("in use", "busy", "0x800700aa", "0x80070102", "being used"),
+        (
+            "in use",
+            "busy",
+            "being used",
+            "0x800700aa",
+            "0x80070102",
+            "0xa00f4243",
+            "0xc00d3704",
+        ),
     ),
     (
         CameraErrorCategory.MISSING,
@@ -92,6 +100,7 @@ _HINTS = (
             "unable to open camera",
             "disconnected",
             "0x80070490",
+            "0xa00f4244",
             "device not found",
             "cannot find",
         ),
